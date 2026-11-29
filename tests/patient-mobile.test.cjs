@@ -27,3 +27,20 @@ test('개인 링크가 없거나 유효하지 않을 때 환자 정보와 재시
  assert.ok(!html.includes('data-action="reset"'));
  assert.ok(F.linkRequired().includes('문자나 카카오톡'));
 });
+
+test('조건 선택 행은 현재 선택·실제 거리/비용 상한을 표시하고 직접 설정 중에는 바로가기를 선택 표시하지 않는다',()=>{
+ const html=F.profileChoices(M.profiles,'nearby');
+ assert.equal((html.match(/aria-pressed="true"/g)||[]).length,1);
+ assert.ok(html.includes('15km 이내'));
+ assert.ok(html.includes('40,000원 이하'));
+ const custom=F.profileChoices(M.profiles,null);
+ assert.equal((custom.match(/aria-pressed="true"/g)||[]).length,0);
+ assert.equal((custom.match(/data-action="select-profile"/g)||[]).length,4);
+});
+test('조건 전달 버튼은 앱 하단 작업 영역에 하나만 표시하고 조건 전달 동의가 없으면 비활성화한다',()=>{
+ const html=F.shell({body:'<h1>희망 조건</h1>',primaryAction:'<button data-action="consent-start" disabled>동의하고 조건 전달</button>'});
+ assert.ok(html.includes('has-primary-action'));
+ assert.equal((html.match(/data-action="consent-start"/g)||[]).length,1);
+ assert.ok(html.includes('data-action="consent-start" disabled'));
+ assert.ok(!F.shell({body:'<h1>진행 상황</h1>',history:true}).includes('family-primary-action'));
+});
