@@ -7,7 +7,7 @@
  function parseLink(hash){const q=new URLSearchParams(String(hash||'').replace(/^#/,''));if(!q.has('case')&&!q.has('access'))return null;return {id:q.get('case'),access:q.get('access')};}
  function fragment(id,access){return '#'+new URLSearchParams({case:id,access}).toString();}
  function remember(){if(!session)return;localStorage.setItem(ACTIVE,JSON.stringify(session));{const book=read(BOOK,[]).filter(x=>x.id!==session.id);book.unshift(session);localStorage.setItem(BOOK,JSON.stringify(book.slice(0,20)));}}
- function access(path){const key=keyFor(path);return key?session?.credentials[key]:session?.access;}
+ function access(path){const key=keyFor(path);if(session?.role==='patient'&&key!=='patient')return null;return key?session?.credentials[key]:session?.access;}
  function pathHref(path){if(!session)return path;const a=access(path);return a?path+fragment(session.id,a):null;}
  async function request(body,path=location.pathname){
   const current=session,a=access(path);if(!session||!a)throw Error('이 화면의 이용 링크가 필요합니다.');

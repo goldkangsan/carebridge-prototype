@@ -23,3 +23,12 @@ test('초기 연결 확인이 늦어져도 입력 화면을 먼저 열었다 다
  assert.equal(early,false,'input must remain hidden until initial health status resolves');
  assert.deepEqual(frames.at(-1),{loading:false,checked:true});
 });
+
+test('환자 링크는 같은 브라우저에 기관 권한이 저장돼 있어도 기관·역할 선택 주소를 만들지 않는다',async()=>{
+ const id='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',key='P'.repeat(43),book={id,revision:0,credentials:{hospital:'H'.repeat(43),patient:key}},data=new Map([['carebridge-shared-book-v1',JSON.stringify([book])]]);
+ const context={CareBridgeRoutes:R,CareBridge:{assistanceKey:()=>''},location:{pathname:'/patient',hash:'#case='+id+'&access='+key,protocol:'https:'},URLSearchParams,AbortSignal,crypto,localStorage:{getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)},fetch:async()=>Response.json({id,revision:1,role:'patient',state:{stage:3,caseId:'CASE-P'}})};
+ vm.runInNewContext(source,context);const S=context.CareBridgeShared;await S.init();
+ assert.equal(S.can('/hospital'),false);assert.equal(S.can('/facility/saebom'),false);assert.equal(S.can('/'),false);
+ assert.equal(S.href('/hospital'),null);assert.equal(S.href('/'),null);
+ assert.ok(S.href('/patient').startsWith('/patient#case='));assert.ok(S.href('/patient/history').startsWith('/patient/history#case='));
+});
