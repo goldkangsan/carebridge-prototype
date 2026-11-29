@@ -31,3 +31,7 @@ body[data-workspace="patient"] header.family-header{background:#fff;border-botto
 .family-main .decision-intro p{display:none}
 .family-main .decision-intro h2{font-size:18px;margin-bottom:12px}
 .family-main:has(.decision-work) .family-steps{padding-bottom:16px}
+
+.family-main .patient-facility .response-context .fact-caption,.family-main .patient-facility .condition-fit,.family-main .patient-facility .facility-main>.fact-caption{display:none}
+.family-main .patient-facility .choice-treatment{margin-bottom:4px}
+.family-main .patient-facility .offer-summary{padding:10px 12px;margin-bottom:0}

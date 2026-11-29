@@ -39,6 +39,7 @@
     if(location.pathname+location.hash!==target||replace)history[replace?'replaceState':'pushState']({},'',target);
   }
   async function navigateRoute(path,{replace=false,pop=false}={}){
+    if(pop&&sharedLoading)return;
     const registryChanged=P.sync?.();if(registryChanged){resetPatientSearch();taskRows=null;if(!S.parseLink(location.hash)){S.forget();state=M.initial();sharedError='';generation++;}}
     if(pop&&S.parseLink(location.hash)?.id!==S.session?.id){sharedLoading=true;render();try{const loaded=await S.init();if(loaded)state=loaded.state;}catch(e){sharedError=e.message;}finally{sharedLoading=false;}}
     if(S.active&&!S.can(path)){toast('해당 역할의 이용 링크가 필요합니다.',true);return;}
