@@ -1,11 +1,12 @@
 (function(){
   'use strict';
-  const M=window.CareBridge,U=window.CareBridgeUX,R=window.CareBridgeRoutes,S=window.CareBridgeShared,P=window.CareBridgePatients,F=window.CareBridgePatientMobile,KEY='carebridge-prototype-v2';
+  const M=window.CareBridge,U=window.CareBridgeUX,R=window.CareBridgeRoutes,S=window.CareBridgeShared,P=window.CareBridgePatients,F=window.CareBridgePatientMobile,A=window.CareBridgeAICoworker,KEY='carebridge-prototype-v2';
   let renderedScope='';
   let taskRows=null,tasksLoading=false,tasksError='',taskFilter='active';
   let patientRows=null,patientQuery='',patientDetail=null,patientsLoading=false,patientsError='',patientSearchId=0;
   let sharedLoading=true,sharedError='',sourceDirty=false;
   let agentError='',basicMode=false,sourceEditMode=false;
+  let aiDocumentWorking=false;
   let assistanceWorking=false,assistanceError='',assistanceAttempt='',draftReviewedKey='';
   const roles={hospital:'의뢰기관',patient:'환자·보호자',facility:'수용기관',simulation:'자동 처리'};
   const initialRoute=R.parse(routeLocation());
@@ -70,9 +71,9 @@
   async function analyzeAI(){
     if(working)return;if(!state.doctorApproved){toast('담당의의 비응급 회송 결정을 먼저 확인해 주세요.',true);return;}
     if(state.source!==M.initial(state.scenario).source){toast('AI는 준비된 예시 회송서만 분석합니다. 편집한 문서는 기본 항목 점검을 사용해 주세요.',true);return;}
-    const epoch=generation;aiError='';setBusy(true,'AI가 가상 회송서를 분석하고 원문과 대조하고 있습니다…');
+    const epoch=generation;aiError='';aiDocumentWorking=true;paintAICoworker();setBusy(true,'AI가 가상 회송서를 분석하고 원문과 대조하고 있습니다…');
     try{const start=performance.now(),r=await fetch('/api/extract?scenario='+state.scenario,{signal:AbortSignal.timeout(25000)}),result=await r.json();result.cached=!!result.cached||['HIT','STALE'].includes(r.headers.get('x-vercel-cache'))||Number(r.headers.get('age'))>0;apiCalls.unshift({action:'AI 문서 추출',status:r.status,ms:Math.round(performance.now()-start),time:new Date().toISOString()});if(!r.ok)throw Error(result.error);if(epoch!==generation)return;setBusy(false);if(await act({type:'applyExtraction',result}))toast('AI 분석과 원문 대조를 완료했습니다.');}
-    catch(e){if(epoch===generation){aiError=e.message||'AI 분석을 잠시 후 다시 시도해 주세요.';setBusy(false);render();toast('AI 분석을 완료하지 못했습니다. 기본 항목 점검으로 계속할 수 있습니다.',true);}}finally{setBusy(false);}
+    catch(e){if(epoch===generation){aiError=e.message||'AI 분석을 잠시 후 다시 시도해 주세요.';setBusy(false);render();toast('AI 분석을 완료하지 못했습니다. 기본 항목 점검으로 계속할 수 있습니다.',true);}}finally{aiDocumentWorking=false;setBusy(false);paintAICoworker();}
   }
   async function act(action,actor=role){
     if(working){toast('앞선 요청을 처리하고 있습니다. 잠시 후 다시 시도해 주세요.');return false;}
@@ -91,11 +92,16 @@
     const a=currentAssistance(),draft=a?.draft||M.inquiryTemplate(state),key=M.assistanceKey(state)+(a?.draft||'basic');
     return `<div class="ai-draft-review" id="ai-draft-review"><h3>${a?.draft?'AI가 작성한 문의 초안':'기관에 전달할 문의 요약'}</h3><div class="inquiry-highlight">${highlightedText(draft,true)}</div><label class="check"><input id="draft-confirmed" type="checkbox" ${draftReviewedKey===key?'checked':''}><span>선택한 기관에 전달할 처치 요약과 희망 일정을 확인했습니다.</span></label><p class="tiny">이름·연락처와 상세 처방은 초기 문의에 포함하지 않습니다.</p></div>`;
   }
+  function aiCoworker(){return A.render({state,role,work:S.aiWork,requesting:assistanceWorking,requestError:assistanceError,documentWorking:aiDocumentWorking,documentError:aiError,available:!apiChecked||aiAvailable});}
+  function paintAICoworker(){
+    const html=aiCoworker();
+    for(const panel of document.querySelectorAll('[data-ai-coworker]'))if(panel.outerHTML!==html)panel.outerHTML=html;
+  }
   function assistancePanel(){
-    const a=currentAssistance(),waiting=assistanceWorking;
+    const a=currentAssistance(),waiting=assistanceWorking||S.aiWork?.status==='running';
     const title=state.stage===1?'AI 후보 검토':state.stage<=3?'AI 회신 요약·다음 작업':'AI 진행 점검';
     const steps=['회송서 정리','조건 비교','문의 초안','회신 분석','결과 재확인'];
-    return `<section class="panel ai-assistance" aria-label="${title}"><div class="panel-head"><h2>${title}</h2>${badge(waiting?'분석 중':a?'분석 완료':'분석 대기',waiting?'amber':a?'green':'')}</div><ol class="ai-workflow" aria-label="AI 지원 과정">${steps.map((text,i)=>`<li class="${i===0&&state.extraction||i===1&&a||i===2&&(a?.draft||state.sentInquiryDraft)||i===3&&a?.interpretations.length||i===4&&a&&(state.round>1||state.stage>=6)?'checked':''}">${text}</li>`).join('')}</ol>
+    return `<section class="panel ai-assistance" aria-label="${title}"><div class="panel-head"><h2>${title}</h2>${badge(waiting?'분석 중':a?'분석 완료':'분석 대기',waiting?'amber':a?'green':'')}</div>${aiCoworker()}<ol class="ai-workflow" aria-label="AI 지원 과정">${steps.map((text,i)=>`<li class="${i===0&&state.extraction||i===1&&a||i===2&&(a?.draft||state.sentInquiryDraft)||i===3&&a?.interpretations.length||i===4&&a&&(state.round>1||state.stage>=6)?'checked':''}">${text}</li>`).join('')}</ol>
       ${waiting?'<p role="status" class="ai-status">현재 조건과 기관 회신을 정리하고 있습니다. 문의 대상과 회신 상태는 바꾸지 않습니다.</p>':assistanceError?`<p class="notice amber" role="alert">${esc(assistanceError)} 기존 기관 선택·회신 확인은 계속할 수 있습니다.</p>`:!a?'<p class="tiny">기관 조건과 회신의 근거를 확인해 보여줍니다.</p>':''}
       ${a?`<p class="ai-next"><span>다음 확인</span><strong>${esc(a.actionText)}</strong></p>${a.checks.length?`<details class="ai-checks"><summary>추가 확인 ${a.checks.length}건</summary><ul>${a.checks.map(c=>`<li>${esc(c.text)}</li>`).join('')}</ul></details>`:''}${a.interpretations.length?`<div class="ai-reply-list">${a.interpretations.map(r=>`<article class="reply-card reply-${U.responsePresentation(r.status).tone}"><div class="reply-card-head"><h3>${esc(M.facilities.find(f=>f.id===r.id).name)}</h3>${statusBadge(U.responsePresentation(r.status))}</div><p class="ai-quote">“${replyQuote(r.quote,r.status)}”</p><p class="tiny">${esc(r.focus)}${r.offerWhen?' · 제안 일정 '+esc(r.offerWhen.replace('T',' ')):''}</p></article>`).join('')}</div>`:''}<p class="tiny">${when(a.at)} 분석${a.cached?' · 동일 조건의 검증 결과 재사용':''} · 회신 원문과 등록 조건을 기준으로 정리했습니다.</p>`:''}
       <div class="row">${button(waiting?'AI 분석 중…':a?'다시 분석':'AI 분석 다시 시도','assist-refresh','small',waiting?'disabled':'')}${a?button('AI 처리 근거 보기','assist-detail','small'):''}</div></section>`;
@@ -104,15 +110,16 @@
     const panel=$('.ai-assistance');if(panel)panel.outerHTML=assistancePanel();
     for(const el of document.querySelectorAll('[data-ai-basis]'))el.innerHTML=assistanceBasis(el.dataset.aiBasis);
     if($('#ai-draft-review'))$('#ai-draft-review').outerHTML=draftReview();
-    updateFormReadiness();
+    paintAICoworker();updateFormReadiness();
   }
   async function refreshAssistance(force=false){
-    if(!S.active||role!=='hospital'||view!=='case'||sharedLoading||sharedError||working||assistanceWorking||!apiChecked||!aiAvailable||!state.consent||state.stage<1)return;
+    const patientReview=role==='patient'&&state.stage===1;
+    if(!S.active||!(role==='hospital'||patientReview)||view!=='case'||sharedLoading||sharedError||working||assistanceWorking||!apiChecked||!aiAvailable||!state.consent||state.stage<1)return;
     const inputKey=M.assistanceKey(state),scope=state.caseId+inputKey;
     if(!force&&(currentAssistance()||assistanceAttempt===scope))return;
     assistanceAttempt=scope;assistanceWorking=true;assistanceError='';paintAssistance();
     try{
-      const result=await S.assist(force);
+      const result=await (patientReview?S.reviewPreferences(force):S.assist(force));
       if(result.stale||inputKey!==M.assistanceKey(state)||result.state.assistance?.inputKey!==inputKey)return;
       state=result.state;save();
     }catch(e){if(inputKey===M.assistanceKey(state))assistanceError=serviceText(e.message);}
@@ -166,7 +173,7 @@
   async function refreshShared(){
     if(!S.active||working||autoRunning||sharedLoading||sourceDirty||$('#dialog').open||document.hidden)return;
     const active=document.activeElement;if(active?.matches('input,textarea,select'))return;
-    try{const old=S.revision,oldProfiles=S.session.profileRevision,result=await S.refresh();if(result.stale)return;if(old!==result.revision||oldProfiles!==result.profileRevision||sharedError){generation++;state=result.state;sharedError='';agentError='';save();render();}if(sharedCanAdvance())queueMicrotask(kickAutomation);}
+    try{const old=S.revision,oldProfiles=S.session.profileRevision,oldAI=S.aiWork?.version,result=await S.refresh();if(result.stale)return;if(old!==result.revision||oldProfiles!==result.profileRevision||sharedError){generation++;state=result.state;sharedError='';agentError='';save();render();}if(oldAI!==S.aiWork?.version){paintAssistance();}if(sharedCanAdvance())queueMicrotask(kickAutomation);}
     catch(e){sharedError=e.message;render();}
   }
   function enhanceShared(){
@@ -473,7 +480,7 @@
     return state.stage===3?`<details class="preferences-summary"><summary><span>희망 조건 확인·변경</span><small>${esc(currentProfile.label)} · ${radius}km 이내</small></summary>${form}</details>`:form;
   }
   function patient(){
-    let out=F.intro(state);
+    let out=F.intro(state)+aiCoworker();
     if(state.stage===1&&!state.consent)out+=patientPreferences();
     else if(state.stage<3){
       const emptyConditions=state.stage===1&&state.consent&&!M.candidates(state).some(f=>f.eligible);
@@ -572,6 +579,7 @@
     if(a==='patient-attach'||a==='patient-new-case'){await usePatient(id,a==='patient-new-case');return;}
     if(a==='share-links'){shareLinks();return;}
     if(a==='copy-role-link'){try{await navigator.clipboard.writeText(location.origin+S.href('/'+id));toast('이용 링크를 복사했습니다.');}catch{toast('위 이용 링크를 직접 복사해 주세요.',true);}return;}
+    if(a==='ai-review-retry'){await refreshAssistance(true);return;}
     if(a==='shared-refresh'){sharedLoading=true;sharedError='';render();try{const result=await (S.active?S.refresh():S.init());if(!result)throw Error('병원에서 보내드린 안내 링크로 접속해 주세요.');state=result.state;}catch(e){sharedError=e.message;}finally{sharedLoading=false;render();}return;}
     if(a==='restore-local'){try{const previous=JSON.parse(localStorage.getItem(KEY+'-archives')||'[]')[Number(id)];if(!previous?.state)throw Error();generation++;S.forget();state=previous.state;sharedError='';sourceDirty=false;role='hospital';view='case';save();writeRoute('/hospital');render();toast('이전 브라우저 기록을 열었습니다.');}catch{toast('기록을 불러오지 못했습니다.',true);}return;}
     if(a==='source-edit'||a==='source-preview'){setSourceView(a==='source-edit');return;}
@@ -829,6 +837,7 @@
     if(role!=='patient'&&header&&!$('.mobile-nav'))header.insertAdjacentHTML('afterend',`<nav class="mobile-nav" aria-label="모바일 작업 메뉴">${button('내 할 일','tasks',view==='tasks'?'active':'')}${button('회송 업무','case',view==='case'?'active':'')}${role==='hospital'?button('환자','patients',view==='patients'?'active':''):''}${button('처리 기록','history',view==='history'?'active':'')}${button('참고 자료','references',view==='guide'?'active':'')}</nav>`);
     if(view==='case'){
       renderTaskPanel();focusLayout();renderJourney();compactCaseLayout();
+      if(role==='hospital'&&!state.consent&&!$('.ai-document-assistant'))$('.focused-heading')?.insertAdjacentHTML('afterend',`<div class="ai-document-assistant">${aiCoworker()}</div>`);
       const formPrimary=state.stage===0?'review-referral':state.stage===4?'handoff':null;
       if(formPrimary)document.querySelector(`[data-action="${formPrimary}"]`)?.classList.add('primary');
     }
@@ -879,7 +888,7 @@
   window.addEventListener('hashchange',()=>navigateRoute(routeLocation(),{pop:true}));
   render();
   initializeSharing();
-  setInterval(refreshShared,4000);
+  setInterval(refreshShared,1500);
   setInterval(()=>{if(view==='tasks'&&!document.hidden&&!tasksLoading&&!working)loadTasks();},15000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshShared();});
 })();

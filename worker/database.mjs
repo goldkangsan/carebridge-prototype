@@ -21,8 +21,8 @@ export function createStore(driver){
    return {id,state,revision:0};
   },
   async read(id,hash){
-   const rows=await query(`SELECT c.id,c.state,c.revision,c.updated_at,a.role,a.facility FROM cb_cases c
-    JOIN cb_access a ON a.case_id=c.id WHERE c.id=$1 AND a.token_hash=$2`,[id,hash]);const row=rows[0];if(row){const profiles=await query('SELECT facility,body,updated_at FROM cb_facility_profiles WHERE scope_id=COALESCE((SELECT register_id FROM cb_cases WHERE id=$1),$1)',[id]);row.profileRevision=profiles.map(p=>p.facility+':'+new Date(p.updated_at).toISOString()).sort().join('|');if(row.state.stage<4)row.state.facilityUpdates={...row.state.facilityUpdates,...Object.fromEntries(profiles.map(p=>[p.facility,{...p.body,fresh:Date.now()-new Date(p.updated_at).getTime()<86400000,updated:new Date(p.updated_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}]))};}return row||null;
+   const rows=await query(`SELECT c.id,c.state,c.revision,c.updated_at,a.role,a.facility,to_jsonb(j) AS ai_job FROM cb_cases c
+    JOIN cb_access a ON a.case_id=c.id LEFT JOIN cb_ai_jobs j ON j.case_id=c.id WHERE c.id=$1 AND a.token_hash=$2`,[id,hash]);const row=rows[0];if(row){const profiles=await query('SELECT facility,body,updated_at FROM cb_facility_profiles WHERE scope_id=COALESCE((SELECT register_id FROM cb_cases WHERE id=$1),$1)',[id]);row.profileRevision=profiles.map(p=>p.facility+':'+new Date(p.updated_at).toISOString()).sort().join('|');if(row.state.stage<4)row.state.facilityUpdates={...row.state.facilityUpdates,...Object.fromEntries(profiles.map(p=>[p.facility,{...p.body,fresh:Date.now()-new Date(p.updated_at).getTime()<86400000,updated:new Date(p.updated_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}]))};}return row||null;
   },
   async replay(id,requestId){return (await query('SELECT revision FROM cb_requests WHERE case_id=$1 AND request_id=$2',[id,requestId]))[0]||null;},
   async commit(row,next,requestId,profileUpdate=null){
@@ -58,7 +58,21 @@ export function createStore(driver){
   },
   async claim(id,lease){return !!(await query(`UPDATE cb_cases SET lease_id=$2,lease_until=now()+interval '45 seconds'
    WHERE id=$1 AND (lease_until IS NULL OR lease_until<now()) RETURNING id`,[id,lease])).length;},
-  async release(id,lease){await query('UPDATE cb_cases SET lease_id=NULL,lease_until=NULL WHERE id=$1 AND lease_id=$2',[id,lease]);}
+  async release(id,lease){await query('UPDATE cb_cases SET lease_id=NULL,lease_until=NULL WHERE id=$1 AND lease_id=$2',[id,lease]);},
+  async startAI(id,jobId,inputKey,task){
+   return !!(await query(`WITH acquired AS (
+    UPDATE cb_cases SET lease_id=$2,lease_until=now()+interval '45 seconds'
+    WHERE id=$1 AND (lease_until IS NULL OR lease_until<now()) RETURNING id
+   ) INSERT INTO cb_ai_jobs(case_id,id,input_key,task,status)
+    SELECT id,$2,$3,$4,'running' FROM acquired
+    ON CONFLICT(case_id) DO UPDATE SET id=EXCLUDED.id,input_key=EXCLUDED.input_key,task=EXCLUDED.task,
+     status='running',cached=false,started_at=now(),finished_at=NULL,updated_at=now()
+    RETURNING id`,[id,jobId,inputKey,task])).length;
+  },
+  async finishAI(id,jobId,status,cached=false){
+   await query(`UPDATE cb_ai_jobs SET status=$3,cached=$4,finished_at=now(),updated_at=now()
+    WHERE case_id=$1 AND id=$2 AND status='running'`,[id,jobId,status,cached]);
+  }
   ,async createRegister(id,hash,patients){
    await query(`WITH created AS (INSERT INTO cb_patient_registers(id,access_hash) VALUES($1,$2) RETURNING id)
     INSERT INTO cb_patients(id,register_id,number,name,age_group,contact)

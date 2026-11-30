@@ -32,3 +32,10 @@ test('환자 링크는 같은 브라우저에 기관 권한이 저장돼 있어�
  assert.equal(S.href('/hospital'),null);assert.equal(S.href('/'),null);
  assert.ok(S.href('/patient').startsWith('/patient#case='));assert.ok(S.href('/patient/history').startsWith('/patient/history#case='));
 });
+
+test('AI 작업 상태만 바뀐 조회는 입력 화면을 다시 그리지 않고 로봇 표시만 갱신한다',async()=>{
+ const app=await readFile(new URL('../web/app.js',import.meta.url),'utf8'),fn=app.slice(app.indexOf('  async function refreshShared(){'),app.indexOf('  function enhanceShared(){'));
+ let painted=0,rendered=0;const original={stage:1};
+ const ctx={state:original,S:{active:true,revision:7,session:{profileRevision:''},aiWork:{version:'idle'},refresh:async()=>{ctx.S.aiWork={version:'job:running'};return {revision:7,profileRevision:'',state:{stage:1}};}},working:false,autoRunning:false,sharedLoading:false,sourceDirty:false,sharedError:'',document:{hidden:false,activeElement:null},$:()=>({open:false}),generation:0,agentError:'',render:()=>rendered++,paintAssistance:()=>painted++,save(){},sharedCanAdvance:()=>false};
+ vm.runInNewContext(fn+';this.run=refreshShared;',ctx);await ctx.run();assert.equal(painted,1);assert.equal(rendered,0);assert.equal(ctx.state,original);
+});

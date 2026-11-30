@@ -16,6 +16,14 @@ export const schema=[
  lease_id uuid, lease_until timestamptz,
  CHECK (revision >= 0), CHECK ((state->>'version')::int = 1)
 )`,
+`CREATE TABLE IF NOT EXISTS cb_ai_jobs (
+ case_id uuid PRIMARY KEY REFERENCES cb_cases(id), id uuid NOT NULL,
+ input_key text NOT NULL, task text NOT NULL,
+ status text NOT NULL CHECK(status IN ('running','completed','failed','superseded')),
+ cached boolean NOT NULL DEFAULT false,
+ started_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz,
+ updated_at timestamptz NOT NULL DEFAULT now()
+)`,
 `CREATE TABLE IF NOT EXISTS cb_access (
  case_id uuid NOT NULL REFERENCES cb_cases(id), token_hash text NOT NULL,
  role text NOT NULL CHECK (role IN ('hospital','patient','facility')),
