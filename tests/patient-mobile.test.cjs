@@ -44,3 +44,12 @@ test('조건 전달 버튼은 앱 하단 작업 영역에 하나만 표시하고
  assert.ok(html.includes('data-action="consent-start" disabled'));
  assert.ok(!F.shell({body:'<h1>진행 상황</h1>',history:true}).includes('family-primary-action'));
 });
+
+test('재탐색은 자유 입력과 직접 조건 변경을 제공하고 기록 문구를 안전하게 표시한다',()=>{
+ const html=F.researchForm('<input type="number" id="reject-maxCost" value="38000">');
+ assert.ok(html.includes('<textarea id="reject-reason" required maxlength="1000"'));assert.ok(!html.includes('(가상)'));
+ assert.ok(html.includes('reject-maxCost'));assert.ok(!html.includes('<select id="reject-reason"'));
+ assert.ok(F.researchNote('<img src=x onerror=alert(1)>').includes('&lt;img'));
+ const s={...M.initial(),researchReason:'입력 기록',stage:1};
+ assert.ok(F.researchNote(s.researchReason).includes('입력 기록'));
+});

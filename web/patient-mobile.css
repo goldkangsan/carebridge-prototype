@@ -196,3 +196,20 @@ body[data-workspace="patient"] .comparison-table[data-count="2"] .facility-photo
 body[data-workspace="patient"] .comparison-table[data-count="2"] .badge { white-space: normal; padding: 3px; font-size: 10px; }
 body[data-workspace="patient"] .comparison-table[data-count="2"] button { width: 100%; padding: 7px 3px; font-size: 11px; min-height: 44px; white-space: normal; }
 @media(max-width:360px) { .family-main .preferences-summary { margin-left: -16px; margin-right: -16px; padding-left: 16px; padding-right: 16px; } }
+
+/* Patient feedback stays editable; example buttons only prefill visible fields. */
+body[data-workspace="patient"] #reject-reason { min-height:108px; resize:vertical; font-size:16px; line-height:1.7; }
+.research-examples { display:flex; flex-wrap:wrap; gap:7px; margin:16px 0 20px; }
+.research-examples>span { flex-basis:100%; font-size:12px; color:#7e8998; margin-bottom:2px; }
+body[data-workspace="patient"] .research-examples button { min-height:40px; padding:8px 11px; border-radius:6px; background:#f5f7fa; border:1px solid #e3e7ed; font-size:12px; color:#435572; }
+.research-conditions { border-top:1px solid #edf0f3; padding-top:16px; }
+.research-conditions>summary { font-size:14px; font-weight:600; color:#344467; cursor:pointer; }
+.research-conditions[open]>summary { margin-bottom:14px; }
+.research-consent { margin:18px 0 0; }
+.research-note { border-left:2px solid #99abc5; padding:3px 0 3px 12px; margin:0 0 24px; }
+.research-note strong { font-size:13px; color:#344467; }.research-note p { font-size:14px; line-height:1.7; white-space:pre-wrap; overflow-wrap:anywhere; margin:8px 0; }.research-note small { font-size:12px; color:#7e8998; }
+
+body[data-workspace="patient"] dialog[open]:has(#reject-form) { display:flex; flex-direction:column; }
+body[data-workspace="patient"] dialog:has(#reject-form) .dialog-body { overflow:auto; min-height:0; }
+body[data-workspace="patient"] dialog:has(#reject-form) .dialog-head,
+body[data-workspace="patient"] dialog:has(#reject-form) .dialog-actions { flex-shrink:0; }

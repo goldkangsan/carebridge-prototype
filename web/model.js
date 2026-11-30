@@ -207,7 +207,18 @@
       }
       case 'requestDetails': role('hospital');at(0);need(requestValid(action.values)&&action.values.date>=today(),'희망 전원일은 오늘 이후로 선택해 주세요.');s.referralRequest={date:action.values.date,kind:action.values.kind};detail='희망 전원일·수용 형태 기록';break;
       case 'ready': role('hospital');at(0);need(s.doctorApproved,'담당의의 회송 결정을 확인해 주세요.');need(!s.requiresCoordination||requestValid(s.referralRequest)&&s.referralRequest.date>=today(),'희망 전원일과 수용 형태를 먼저 저장해 주세요.');need(s.parsed&&!missing(s).length,'누락된 회송 정보를 먼저 보완해 주세요.');need(!unresolved(s).length||clinicalReviewed(s),'미확정 항목을 보완하거나 원 처방 확인을 기록해 주세요.');need(/정맥.*항생제|항생제.*정맥/.test(s.data.treatment),'현재 프로토타입은 정맥 항생제 치료 시나리오만 지원합니다. 다른 처치는 별도 설계가 필요합니다.');s.stage=1;detail='필수 정보 점검 완료 · 기관 문의 준비';break;
-      case 'rejectCandidates': role('patient');at(3);need(['distance','cost','time'].includes(action.reason),'재탐색 사유를 선택해 주세요.');s.preferences={profile:{distance:'nearby',cost:'budget',time:'family'}[action.reason],priority:action.reason==='cost'?'cost':'distance',maxKm:action.reason==='distance'?15:25};s.stage=1;s.expanded=false;s.consent=false;s.inquiries=[];s.responses={};s.inquiryNotes={};s.lastAgent=null;detail='환자 후보 거절 사유를 재매칭 조건에 반영: '+({distance:'보호자 방문 거리',cost:'비용 부담',time:'이동 시간'}[action.reason])+' · 문의 동의 재확인';break;
+      case 'rejectCandidates': {
+        role('patient');at(3);
+        const reason=typeof action.reason==='string'?action.reason.trim():'';
+        need(reason&&reason.length<=1000,'다시 찾는 이유를 1~1000자로 입력해 주세요.');
+        const legacy=!action.preferences&&['distance','cost','time'].includes(reason);
+        if(action.preferences)s.preferences=customPreferences(action.preferences);
+        else if(legacy)s.preferences={profile:{distance:'nearby',cost:'budget',time:'family'}[reason],priority:reason==='cost'?'cost':'distance',maxKm:reason==='distance'?15:25};
+        if(action.roomType!==undefined){need(Object.hasOwn(roomTypes,action.roomType),'희망 병실을 확인해 주세요.');s.admissionPreferences={roomType:action.roomType};}
+        s.researchReason=legacy?({distance:'보호자 방문 거리',cost:'비용 부담',time:'이동 시간'}[reason]):reason;
+        s.stage=1;s.expanded=false;s.consent=false;s.consultation=null;s.inquiries=[];s.responses={};s.inquiryNotes={};s.lastAgent=null;
+        detail='환자 재탐색 사유 기록 · '+s.researchReason+' · 희망 조건·문의 동의 재확인';break;
+      }
       case 'profile': role('patient');need(s.stage>0&&s.stage<4,'기관 문의·선택 단계에서 조건을 바꿀 수 있습니다.');need(profiles[action.profile],'희망 조건을 확인해 주세요.');s.preferences={profile:action.profile,priority:action.profile==='budget'?'cost':'distance',maxKm:profiles[action.profile].maxKm};s.expanded=false;s.lastAgent=null;s.consent=false;if(s.stage>=2){s.stage=1;s.inquiries=[];s.responses={};s.inquiryNotes={};s.consent=false;}detail='환자 생활 조건 반영: '+profiles[action.profile].label+' · 변경 시 문의 동의 재확인';break;
       case 'recordAgent': role('hospital');need(action.result?.mode==='live'&&action.result.nextAction===agentAction(s),'AI 판단이 현재 단계와 일치하지 않습니다.');need(Array.isArray(action.result.recommendations)&&action.result.recommendations.every(r=>candidates(s).some(f=>f.id===r.id&&f.eligible)),'AI 추천 후보 검증에 실패했습니다.');s.lastAgent=action.result;s.agentRuns=s.agentRuns||[];s.agentRuns.unshift({model:action.result.model,action:action.result.nextAction,at:action.result.at});s.agentRuns=s.agentRuns.slice(0,8);if(action.result.inquiryDraft)s.inquiryDraft=action.result.inquiryDraft;detail='Gemini 업무 판단 · '+action.result.actionLabel+' · 근거 및 실행 조건 검증';break;
       case 'customPreferences': role('patient');need(s.stage>0&&s.stage<4,'기관 선택 전에만 희망 조건을 바꿀 수 있습니다.');s.preferences=customPreferences(action.values);s.stage=1;s.consent=false;s.inquiries=[];s.responses={};s.inquiryNotes={};s.expanded=false;s.lastAgent=null;detail='기준 지역·거리·비용·이동시간을 직접 입력 · 문의 동의 재확인';break;

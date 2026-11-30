@@ -63,3 +63,21 @@ test('AI 후보·제외 사유·문의 초안에도 재매칭 조건이 반영�
  const output={action:c.action,recommendations:c.ranked.map(f=>({id:f.id,reasonCodes:['treatment','distance']})),interpretations:[],checkIds:c.checks.map(x=>x.id),draft:'문의합니다\n'+c.requiredLines.join('\n')+'\n희망일 '+c.requestedDate+'\n수용 여부를 회신해 주세요.'};
  assert.ok(validateAssistance(c,output).draft.includes('희망 병실: 다인실'));output.draft=output.draft.replace('희망 병실: 다인실','');assert.throws(()=>validateAssistance(c,output),/필수 정보/);
 });
+
+test('환자가 직접 쓴 재탐색 이유와 수치 조건을 보존하고 다음 후보에 적용한다',()=>{
+ let s=start();s=M.transition(s,{type:'demoResponses'},'simulation');s=M.transition(s,{type:'publish',pendingChoice:'close'});
+ const before=structuredClone(s),reason='보호자 방문이 어려워요. 하루 비용은 3만8천원까지 가능해요.';
+ const next=M.transition(s,{type:'rejectCandidates',reason,preferences:{location:'dongjak',maxKm:20,maxCost:38000,maxMinutes:40},roomType:'shared'},'patient');
+ assert.equal(next.researchReason,reason);assert.equal(next.stage,1);assert.equal(next.consent,false);assert.equal(next.consultation,null);
+ assert.equal(next.preferences.custom.maxCost,38000);assert.equal(next.preferences.custom.location,'dongjak');assert.equal(M.roomType(next),'shared');
+ assert.deepEqual(M.candidates(next).filter(f=>f.eligible).map(f=>f.id),['solbit']);assert.deepEqual(next.data,before.data);
+ assert.deepEqual(next.inquiries,[]);assert.deepEqual(next.responses,{});assert.ok(next.roundHistory.some(r=>r.reason===reason));
+ assert.throws(()=>M.transition(next,{type:'send',ids:['solbit']}),/동의/);
+});
+test('자유 입력의 알 수 없는 사유는 기록만 하고 임상·탐색 조건을 임의로 바꾸지 않는다',()=>{
+ const s={...start(),stage:3};const next=M.transition(s,{type:'rejectCandidates',reason:'가족과 상의할 시간이 더 필요해요'},'patient');
+ assert.equal(next.researchReason,'가족과 상의할 시간이 더 필요해요');assert.deepEqual(next.preferences,s.preferences);assert.deepEqual(next.data,s.data);
+ for(const reason of ['', '  ', '가'.repeat(1001)])assert.throws(()=>M.transition(s,{type:'rejectCandidates',reason},'patient'),/1~1000자/);
+ assert.throws(()=>M.transition(s,{type:'rejectCandidates',reason:'비용 조정',preferences:{location:'gwanak',maxKm:25,maxCost:-1,maxMinutes:0}},'patient'),/거리/);
+ assert.deepEqual(s.preferences,start().preferences);
+});

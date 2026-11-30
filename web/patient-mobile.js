@@ -14,6 +14,15 @@
     const names={balanced:['거리와 비용을 함께 고려','balance'],nearby:['가까운 병원 우선','pin'],budget:['하루 4만원 이내','wallet'],family:['30분 이내 이동','clock']};
     return `<div class="profile-options" role="group" aria-label="우선할 조건 선택">${Object.entries(profiles).map(([id,p])=>{const active=id===selected,label=names[id]?.[0]||p.label,hint=[p.maxKm+'km 이내',p.maxCost?'하루 '+p.maxCost.toLocaleString('ko-KR')+'원 이하':p.maxMinutes?'이동 '+p.maxMinutes+'분 이내':'비용 상한 없음'].join(' · ');return `<button type="button" class="profile-choice ${active?'selected':''}" data-action="select-profile" data-id="${esc(id)}" aria-pressed="${active}"><span class="profile-icon">${icon(names[id]?.[1]||'pin')}</span><span class="profile-copy"><strong>${esc(label)}</strong><small>${esc(hint)}</small></span><span class="profile-radio" aria-hidden="true">${active?icon('check'):''}</span></button>`;}).join('')}</div>`;
   }
+  const researchExamples={
+    distance:{label:'15km 이내',text:'보호자가 자주 방문할 수 있도록 15km 이내의 병원이 좋아요.',field:'maxKm',value:15},
+    cost:{label:'하루 4만원 이내',text:'하루 비용을 4만원 이내로 줄이고 싶어요.',field:'maxCost',value:40000},
+    time:{label:'이동 30분 이내',text:'이동 시간이 30분 이내인 병원이 필요해요.',field:'maxMinutes',value:30}
+  };
+  function researchForm(conditions){
+    return `<form id="reject-form"><p class="sub">어떤 점이 맞지 않았나요? 이유를 담당자에게 전달하고, 변경한 조건으로 다시 찾아볼게요.</p><label class="field"><span>다시 찾는 이유</span><textarea id="reject-reason" required maxlength="1000" rows="3" aria-describedby="reject-reason-help" placeholder="예: 보호자가 자주 방문하기 어려워요. 집 근처 병원을 찾고 싶어요."></textarea></label><p id="reject-reason-help" class="tiny">자유롭게 적어 주세요. 구체적인 거리·비용은 아래에서 직접 변경할 수 있어요.</p><div class="research-examples" role="group" aria-label="이유와 조건 입력 예시"><span>예시로 입력</span>${Object.entries(researchExamples).map(([id,x])=>`<button type="button" data-action="reject-example" data-id="${id}">${x.label}</button>`).join('')}</div><details id="reject-conditions" class="research-conditions"><summary>거리·비용 등 조건 직접 변경</summary><p class="tiny">바꾸지 않은 조건은 그대로 유지합니다. 0은 제한 없음이에요.</p>${conditions}</details><p class="tiny research-consent">새 조건으로 기관에 문의하기 전, 동의를 다시 확인합니다.</p></form>`;
+  }
+  function researchNote(reason){return `<section class="research-note"><strong>다시 찾는 이유를 전달했어요</strong><p>${esc(reason)}</p><small>희망 조건을 확인하고 기관 문의에 다시 동의해 주세요.</small></section>`;}
   function shell({body,href='/patient',historyHref='/patient/history',history=false,primaryAction=''}){
     return `<div class="family-app ${primaryAction?'has-primary-action':''}"><header class="family-header"><a class="brand" href="${esc(href)}" data-route="/patient" aria-label="환자용 첫 화면으로"><div class="brand-mark" aria-hidden="true">cb</div><div><strong>케어브릿지</strong><span>CAREBRIDGE</span></div></a><div class="family-header-tools"><span class="family-role">환자 안내</span><button class="family-help" data-action="patient-help" type="button" aria-label="병원 연계 도움말">${icon('help')}</button></div></header><main id="main" class="family-main" tabindex="-1">${body}<p class="family-support">진료·일정 문의는 안내받은 병원 담당자에게 확인해 주세요.</p></main>${primaryAction?`<div class="family-primary-action">${primaryAction}</div>`:''}<nav class="family-navigation" aria-label="환자용 메뉴"><a href="${esc(href)}" data-route="/patient" ${!history?'aria-current="page"':''}>${icon('home')}<span>연계 안내</span></a><a href="${esc(historyHref)}" data-route="/patient/history" ${history?'aria-current="page"':''}>${icon('history')}<span>진행 상황</span></a></nav></div>`;
   }
@@ -30,7 +39,7 @@
   function linkRequired(error=''){
     return `<section class="family-link-gate"><span class="family-state-symbol" aria-hidden="true">↗</span><p class="family-eyebrow">환자·보호자 전용</p><h1>${error?'받으신 링크를 확인해 주세요':'문자나 카카오톡의 링크로 접속해 주세요'}</h1><p>${error?esc(error):'병원에서 보내드린 개인별 안내 링크가 필요해요. 받은 메시지의 링크를 눌러 주세요.'}</p>${error?'<button type="button" class="primary" data-action="shared-refresh">다시 불러오기</button>':''}<p class="family-lead">링크를 찾기 어려우시면<br>안내받은 병원 담당자에게 문의해 주세요.</p></section>`;
   }
-  const api={intro,shell,waiting,timeline,linkRequired,maskedName,stepIndex,icon,profileChoices};
+  const api={intro,shell,waiting,timeline,linkRequired,maskedName,stepIndex,icon,profileChoices,researchExamples,researchForm,researchNote};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   root.CareBridgePatientMobile=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

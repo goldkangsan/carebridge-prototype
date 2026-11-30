@@ -481,6 +481,7 @@
   }
   function patient(){
     let out=F.intro(state)+aiCoworker();
+    if(state.stage===1&&state.researchReason)out+=F.researchNote(state.researchReason);
     if(state.stage===1&&!state.consent)out+=patientPreferences();
     else if(state.stage<3){
       const emptyConditions=state.stage===1&&state.consent&&!M.candidates(state).some(f=>f.eligible);
@@ -586,8 +587,16 @@
     if(a==='home'){event.preventDefault();navigateRoute(role==='patient'?'/patient':'/');return;}
     if(a==='close'){close();return;}
     if(a.startsWith('focus-')){const selectors={'focus-consultation':'#consult-recorder','focus-clinical':'#clinical-reviewer','focus-attest':'[data-change="attest"]','focus-consent':'[data-change="consent-draft"]','focus-candidates':'.patient-grid','focus-preferences':'#patient-preferences','focus-response':'#response-status','focus-visit':'#visit-result','focus-prep':'[data-change^="prep-"]:not(:checked)','focus-plan':'#plan-when','focus-request':'#request-date'};const target=$(selectors[a]||'#main');if(target){for(let parent=target.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;(target.closest('.panel')||target).scrollIntoView({behavior:'smooth',block:'center'});(a==='focus-candidates'?target.querySelector('button'):target)?.focus?.({preventScroll:true});}return;}
-    if(a==='reject-candidates'){modal('후보가 맞지 않는 이유',`<p class="sub">선택한 사유를 다음 탐색의 필수 조건과 가중치에 반영합니다. 새 조건으로 문의하기 전에 동의를 다시 확인합니다.</p><label class="field"><span>다시 찾는 이유 (가상)</span><select id="reject-reason"><option value="distance">보호자가 더 가까운 곳에 방문해야 해요</option><option value="cost">하루 비용을 4만원 이내로 줄이고 싶어요</option><option value="time">이동 시간이 30분 이내여야 해요</option></select></label>`,button('취소','close')+button('사유 반영하고 다시 찾기','confirm-reject','primary'));return;}
-    if(a==='confirm-reject'){compare.clear();consentDraft=false;agentError='';if(await act({type:'rejectCandidates',reason:$('#reject-reason').value},'patient'))close();return;}
+    if(a==='reject-candidates'){modal('후보가 맞지 않는 이유',F.researchForm(preferenceInputs('reject')),button('취소','close')+button('조건 반영하고 다시 찾기','confirm-reject','primary'));return;}
+    if(a==='reject-example'){
+      const example=F.researchExamples[id];if(!example)return;
+      $('#reject-reason').value=example.text;$('#reject-'+example.field).value=example.value;
+      $('#reject-conditions').open=true;updateFormReadiness();$('#reject-reason').focus();return;
+    }
+    if(a==='confirm-reject'){
+      if(!$('#reject-form').reportValidity())return;
+      if(await act({type:'rejectCandidates',reason:$('#reject-reason').value,preferences:preferenceValues('reject'),roomType:$('#reject-room').value},'patient')){compare.clear();consentDraft=false;agentError='';close();toast('이유와 희망 조건을 전달했습니다. 문의 동의를 다시 확인해 주세요.');}return;
+    }
     if(a==='select-profile'){compare.clear();consentDraft=false;agentError='';await act({type:'profile',profile:id},'patient');return;}
     if(a==='retry-agent'){agentError='';if(autoEnabled&&(state.stage===1||state.stage===2))kickAutomation();else await runAgent();return;}
     if(a==='basic-demo'){basicMode=true;agentError='';autoEnabled=true;save();render();kickAutomation();return;}
@@ -778,6 +787,7 @@
       }
     };
     if($('#draft-confirmed')){const ready=selectedInquiryIds().length>0&&$('#draft-confirmed').checked&&!assistanceWorking;gate('send',ready);$('#inquiry-hint').textContent=!selectedInquiryIds().length?'문의할 기관을 선택해 주세요.':assistanceWorking?'AI 초안을 정리하고 있습니다.':!$('#draft-confirmed').checked?'기관에 전달할 문의 초안을 확인해 주세요.':'';}
+    if($('#reject-reason'))gate('confirm-reject',!!$('#reject-reason').value.trim()&&$('#reject-form').checkValidity());
     if($('#share-consent'))gate('confirm-choice',$('#share-consent').checked);
     if($('#doctor-replied'))gate('confirm-supplement',$('#doctor-replied').checked&&!!$('#supp-reviewer')?.value.trim()&&[...M.missing(state),...M.unresolved(state)].every(k=>!M.unresolvedValue($('#supp-'+k)?.value)));
     if($('#decline-confirmed'))gate('confirm-clear-decline',$('#decline-confirmed').checked&&!!$('#decline-note').value.trim()&&!!$('#decline-reviewer').value.trim());
@@ -861,7 +871,7 @@
     }
     if(id==='facility-contact-form')await act({type:'facilityContact',id:facility,values:Object.fromEntries(['venue','address','contact','notes'].map(k=>[k,$('#facility-'+k).value]))});
   });
-  document.addEventListener('submit',async e=>{if(e.target.id==='request-details-form'){e.preventDefault();if(!e.target.reportValidity())return;if(await act({type:'requestDetails',values:{date:$('#request-date').value,kind:$('#request-kind').value}}))await act({type:'ready'});}if(e.target.id==='patient-search-form'){e.preventDefault();await loadPatients($('#patient-query').value);}if(e.target.id==='patient-register-form'){e.preventDefault();$('[data-action="patient-save"]')?.click();}if(e.target.id==='transfer-plan-form'){e.preventDefault();if(!e.target.reportValidity())return;const values=Object.fromEntries(['when','venue','address','contact','transport','notes'].map(k=>[k,$('#plan-'+k).value]));values.confirmed=$('#plan-confirmed').checked;if(await act({type:'transferPlan',values})){const remaining=Object.values(state.prep).filter(v=>!v).length;toast('방문 안내 저장 완료'+(remaining?' · 준비 확인 '+remaining+'개가 남았습니다.':''));const next=$('[data-change^="prep-"]:not(:checked)');next?.closest('label')?.scrollIntoView({behavior:'smooth',block:'center'});next?.focus({preventScroll:true});}}if(e.target.id==='custom-preferences-form'){e.preventDefault();if(!e.target.reportValidity())return;const values={location:$('#pref-location').value,priority:state.preferences.priority,...Object.fromEntries(['maxKm','maxCost','maxMinutes'].map(k=>[k,Number($('#pref-'+k).value)]))};agentError='';compare.clear();if(await act({type:'customPreferences',values})){consentDraft=false;toast('희망 조건을 적용했습니다. 문의 동의를 다시 확인해 주세요.');}}});
+  document.addEventListener('submit',async e=>{if(e.target.id==='reject-form'){e.preventDefault();$('[data-action="confirm-reject"]')?.click();return;}if(e.target.id==='request-details-form'){e.preventDefault();if(!e.target.reportValidity())return;if(await act({type:'requestDetails',values:{date:$('#request-date').value,kind:$('#request-kind').value}}))await act({type:'ready'});}if(e.target.id==='patient-search-form'){e.preventDefault();await loadPatients($('#patient-query').value);}if(e.target.id==='patient-register-form'){e.preventDefault();$('[data-action="patient-save"]')?.click();}if(e.target.id==='transfer-plan-form'){e.preventDefault();if(!e.target.reportValidity())return;const values=Object.fromEntries(['when','venue','address','contact','transport','notes'].map(k=>[k,$('#plan-'+k).value]));values.confirmed=$('#plan-confirmed').checked;if(await act({type:'transferPlan',values})){const remaining=Object.values(state.prep).filter(v=>!v).length;toast('방문 안내 저장 완료'+(remaining?' · 준비 확인 '+remaining+'개가 남았습니다.':''));const next=$('[data-change^="prep-"]:not(:checked)');next?.closest('label')?.scrollIntoView({behavior:'smooth',block:'center'});next?.focus({preventScroll:true});}}if(e.target.id==='custom-preferences-form'){e.preventDefault();if(!e.target.reportValidity())return;const values={location:$('#pref-location').value,priority:state.preferences.priority,...Object.fromEntries(['maxKm','maxCost','maxMinutes'].map(k=>[k,Number($('#pref-'+k).value)]))};agentError='';compare.clear();if(await act({type:'customPreferences',values})){consentDraft=false;toast('희망 조건을 적용했습니다. 문의 동의를 다시 확인해 주세요.');}}});
   document.addEventListener('input',e=>{if(e.target.id==='patient-query'&&!e.target.value.trim()){resetPatientSearch();render();$('#patient-query')?.focus();return;}if(e.target.id==='referral-source'&&state.stage===0){sourceDirty=true;state.source=e.target.value;state.parsed=false;state.data={};state.extraction=null;const aiButton=$('[data-action="ai-parse"]');if(aiButton)aiButton.disabled=state.source!==M.initial(state.scenario).source||!apiReady||!aiAvailable;$('[data-action="ready"]')?.closest('.work-actions')?.remove();const panel=[...document.querySelectorAll('.panel')].find(p=>p.querySelector('h2')?.textContent==='구조화된 회송 정보');if(panel)panel.innerHTML='<h2>구조화된 회송 정보</h2><p class="notice amber">문서가 수정되었습니다. 회송 정보를 다시 구조화해 주세요.</p>';save();const highlight=$('#referral-highlight');if(highlight)highlight.innerHTML=highlightedSource();renderTaskPanel();updateFormReadiness();}});
   document.addEventListener('change',async e=>{
     const t=e.target;

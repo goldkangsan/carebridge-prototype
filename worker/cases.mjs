@@ -16,7 +16,7 @@ export function projectState(M,state,grant){
  if(grant.role==='facility'){
   const own=grant.facility,shared=s.selected===own&&s.shareConsent;
   s.responses=s.responses[own]?{[own]:s.responses[own]}:{};s.inquiries=s.inquiries.includes(own)?[own]:[];
-  s.roundHistory=[];s.responseHistory=(s.responseHistory||[]).filter(x=>x.id===own);s.fieldHistory=[];s.consultation=null;s.clinicalReview=null;s.matchingFeedback=[];s.adaptationHistory=[];
+  s.roundHistory=[];s.responseHistory=(s.responseHistory||[]).filter(x=>x.id===own);s.fieldHistory=[];s.consultation=null;s.researchReason=null;s.clinicalReview=null;s.matchingFeedback=[];s.adaptationHistory=[];
   s.unresolvedFields=M.unresolved(state).map(k=>M.fields[k]);
   s.events=[];s.agentRuns=[];s.lastAgent=null;s.extraction=null;s.assistance=null;s.assistanceRuns=[];s.sentInquiryDraft='';
   s.inquiryNotes=s.inquiryNotes[own]?{[own]:s.inquiryNotes[own]}:{};s.inquiryRequests=s.inquiryRequests?.[own]?{[own]:s.inquiryRequests[own]}:{};
